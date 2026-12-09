@@ -19,6 +19,7 @@ import {
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 const DEFAULT_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_TOOL_ITERATIONS = 6;
 
 function isTransientCapacityError(error: unknown): boolean {
@@ -29,13 +30,19 @@ function isTransientCapacityError(error: unknown): boolean {
   if (status === 503 || status === 429) {
     return true;
   }
+  const name = (error as { name?: unknown }).name;
+  if (name === 'AbortError' || name === 'TimeoutError' || name === 'APIConnectionTimeoutError') {
+    return true;
+  }
   const message = error instanceof Error ? error.message : String(error);
   return (
     message.includes('503') ||
     message.includes('UNAVAILABLE') ||
     message.includes('high demand') ||
     message.includes('429') ||
-    message.includes('RESOURCE_EXHAUSTED')
+    message.includes('RESOURCE_EXHAUSTED') ||
+    message.toLowerCase().includes('timeout') ||
+    message.toLowerCase().includes('aborted')
   );
 }
 
@@ -60,31 +67,25 @@ async function generateWithFallback(
 ) {
   let lastError: unknown;
 
-  for (let idx = 0; idx < models.length; idx++) {
-    const model = models[idx];
-    const maxAttempts = idx === 0 ? 2 : 1;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        return await ai.models.generateContent({
-          model,
-          contents,
-          config: {
-            systemInstruction,
-            tools: [{ functionDeclarations: taskTools }],
-            ...(model.includes('lite')
-              ? {}
-              : { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
-          },
-        });
-      } catch (error) {
-        lastError = error;
-        if (!isTransientCapacityError(error)) {
-          throw error;
-        }
-        if (attempt + 1 < maxAttempts) {
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        }
+  for (const model of models) {
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction,
+          tools: [{ functionDeclarations: taskTools }],
+          abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          httpOptions: { timeout: REQUEST_TIMEOUT_MS },
+          ...(model.includes('lite')
+            ? {}
+            : { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
+        },
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isTransientCapacityError(error)) {
+        throw error;
       }
     }
   }
@@ -319,7 +320,10 @@ export async function processTaskMessage(
   const apiKey = getRequiredEnv('GEMINI_API_KEY');
   const models = getCandidateModels();
   const timezone = getDefaultTimezone();
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { timeout: REQUEST_TIMEOUT_MS },
+  });
 
   const contents: Content[] = [
     {

@@ -24,14 +24,13 @@ describe('processTaskMessage', () => {
     generateContentMock.mockReset();
   });
 
-  it('retries and falls back to secondary model on 503 high demand error', async () => {
+  it('falls back immediately to secondary model on 503 high demand error', async () => {
     const error503 = Object.assign(
       new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'),
       { status: 503 },
     );
 
     generateContentMock
-      .mockRejectedValueOnce(error503)
       .mockRejectedValueOnce(error503)
       .mockResolvedValueOnce({
         text: 'Halo! Ada tugas yang bisa saya bantu catat hari ini?',
@@ -41,9 +40,28 @@ describe('processTaskMessage', () => {
     const reply = await processTaskMessage(1001, 'halo');
 
     expect(reply).toBe('Halo! Ada tugas yang bisa saya bantu catat hari ini?');
-    expect(generateContentMock).toHaveBeenCalledTimes(3);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
     expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
-    expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.8-flash');
-    expect(generateContentMock.mock.calls[2][0].model).toBe('gemini-3.6-flash');
+    expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
+  });
+
+  it('falls back to secondary model on request timeout', async () => {
+    const timeoutError = Object.assign(new Error('The operation timed out'), {
+      name: 'TimeoutError',
+    });
+
+    generateContentMock
+      .mockRejectedValueOnce(timeoutError)
+      .mockResolvedValueOnce({
+        text: 'Siap, ada yang bisa dibantu?',
+        functionCalls: undefined,
+      });
+
+    const reply = await processTaskMessage(1001, 'halo');
+
+    expect(reply).toBe('Siap, ada yang bisa dibantu?');
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
+    expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
   });
 });
