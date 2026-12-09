@@ -45,6 +45,20 @@ export type DeleteTaskResult =
   | { status: 'not_found' }
   | { status: 'ambiguous'; matches: TaskRecord[] };
 
+export interface UpdateTaskInput {
+  chatId: number;
+  queryOrId: string;
+  title?: string;
+  dueAt?: string | null;
+  notes?: string | null;
+  isDone?: boolean;
+}
+
+export type UpdateTaskResult =
+  | { status: 'updated'; task: TaskRecord }
+  | { status: 'not_found' }
+  | { status: 'ambiguous'; matches: TaskRecord[] };
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -210,60 +224,74 @@ function findTaskMatches(tasks: TaskRecord[], query: string): TaskRecord[] {
   return substringMatches;
 }
 
+type ResolveTaskResult =
+  | { status: 'found'; task: TaskRecord }
+  | { status: 'not_found' }
+  | { status: 'ambiguous'; matches: TaskRecord[] };
+
+async function resolveTargetTask(
+  client: SupabaseClient,
+  chatId: number,
+  queryOrId: string,
+  onlyPending: boolean,
+): Promise<ResolveTaskResult> {
+  const trimmed = queryOrId.trim();
+  if (!trimmed) {
+    return { status: 'not_found' };
+  }
+
+  if (UUID_REGEX.test(trimmed)) {
+    let query = client
+      .from('tasks')
+      .select('*')
+      .eq('chat_id', chatId)
+      .eq('id', trimmed);
+    if (onlyPending) {
+      query = query.eq('is_done', false);
+    }
+
+    const { data, error } = await query.maybeSingle();
+    if (error) {
+      throw new Error(`Gagal mencari tugas: ${error.message}`);
+    }
+    return data
+      ? { status: 'found', task: data as TaskRecord }
+      : { status: 'not_found' };
+  }
+
+  let query = client.from('tasks').select('*').eq('chat_id', chatId);
+  if (onlyPending) {
+    query = query.eq('is_done', false);
+  }
+
+  const { data, error } = await query.order('created_at', { ascending: true });
+  if (error) {
+    throw new Error(`Gagal mencari tugas: ${error.message}`);
+  }
+
+  const matches = findTaskMatches((data ?? []) as TaskRecord[], trimmed);
+  if (matches.length === 0) {
+    return { status: 'not_found' };
+  }
+  if (matches.length > 1) {
+    return { status: 'ambiguous', matches };
+  }
+  return { status: 'found', task: matches[0] };
+}
+
 export async function completeTask(
   input: TaskMutationInput,
   client: SupabaseClient = getSupabaseAdmin(),
 ): Promise<CompleteTaskResult> {
-  const queryOrId = input.queryOrId.trim();
-  if (!queryOrId) {
-    return { status: 'not_found' };
-  }
-
-  let target: TaskRecord | null = null;
-
-  if (UUID_REGEX.test(queryOrId)) {
-    const { data, error } = await client
-      .from('tasks')
-      .select('*')
-      .eq('chat_id', input.chatId)
-      .eq('id', queryOrId)
-      .eq('is_done', false)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Gagal mencari tugas: ${error.message}`);
-    }
-    target = (data as TaskRecord | null) ?? null;
-  } else {
-    const { data, error } = await client
-      .from('tasks')
-      .select('*')
-      .eq('chat_id', input.chatId)
-      .eq('is_done', false)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      throw new Error(`Gagal mencari tugas: ${error.message}`);
-    }
-
-    const matches = findTaskMatches((data ?? []) as TaskRecord[], queryOrId);
-    if (matches.length === 0) {
-      return { status: 'not_found' };
-    }
-    if (matches.length > 1) {
-      return { status: 'ambiguous', matches };
-    }
-    target = matches[0];
-  }
-
-  if (!target) {
-    return { status: 'not_found' };
+  const resolved = await resolveTargetTask(client, input.chatId, input.queryOrId, true);
+  if (resolved.status !== 'found') {
+    return resolved;
   }
 
   const { data: updated, error: updateError } = await client
     .from('tasks')
     .update({ is_done: true })
-    .eq('id', target.id)
+    .eq('id', resolved.task.id)
     .eq('chat_id', input.chatId)
     .select()
     .single();
@@ -275,65 +303,88 @@ export async function completeTask(
   return { status: 'completed', task: updated as TaskRecord };
 }
 
+export async function updateTask(
+  input: UpdateTaskInput,
+  client: SupabaseClient = getSupabaseAdmin(),
+): Promise<UpdateTaskResult> {
+  const resolved = await resolveTargetTask(client, input.chatId, input.queryOrId, false);
+  if (resolved.status !== 'found') {
+    return resolved;
+  }
+
+  const patch: Record<string, unknown> = {};
+
+  if (typeof input.title === 'string') {
+    const trimmedTitle = input.title.trim();
+    if (!trimmedTitle) {
+      throw new Error('Judul tugas tidak boleh kosong.');
+    }
+    patch.title = trimmedTitle;
+  }
+
+  if (input.dueAt !== undefined) {
+    if (input.dueAt === null || input.dueAt === '') {
+      patch.due_at = null;
+      patch.reminded = false;
+      patch.reminded_at = null;
+    } else {
+      const parsed = new Date(input.dueAt);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new Error(`Format waktu tidak valid: ${input.dueAt}`);
+      }
+      patch.due_at = parsed.toISOString();
+      patch.reminded = false;
+      patch.reminded_at = null;
+    }
+  }
+
+  if (input.notes !== undefined) {
+    patch.notes = input.notes?.trim() ? input.notes.trim() : null;
+  }
+
+  if (typeof input.isDone === 'boolean') {
+    patch.is_done = input.isDone;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { status: 'updated', task: resolved.task };
+  }
+
+  const { data: updated, error: updateError } = await client
+    .from('tasks')
+    .update(patch)
+    .eq('id', resolved.task.id)
+    .eq('chat_id', input.chatId)
+    .select()
+    .single();
+
+  if (updateError) {
+    throw new Error(`Gagal memperbarui tugas: ${updateError.message}`);
+  }
+
+  return { status: 'updated', task: updated as TaskRecord };
+}
+
 export async function deleteTask(
   input: TaskMutationInput,
   client: SupabaseClient = getSupabaseAdmin(),
 ): Promise<DeleteTaskResult> {
-  const queryOrId = input.queryOrId.trim();
-  if (!queryOrId) {
-    return { status: 'not_found' };
-  }
-
-  let target: TaskRecord | null = null;
-
-  if (UUID_REGEX.test(queryOrId)) {
-    const { data, error } = await client
-      .from('tasks')
-      .select('*')
-      .eq('chat_id', input.chatId)
-      .eq('id', queryOrId)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Gagal mencari tugas: ${error.message}`);
-    }
-    target = (data as TaskRecord | null) ?? null;
-  } else {
-    const { data, error } = await client
-      .from('tasks')
-      .select('*')
-      .eq('chat_id', input.chatId)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      throw new Error(`Gagal mencari tugas: ${error.message}`);
-    }
-
-    const matches = findTaskMatches((data ?? []) as TaskRecord[], queryOrId);
-    if (matches.length === 0) {
-      return { status: 'not_found' };
-    }
-    if (matches.length > 1) {
-      return { status: 'ambiguous', matches };
-    }
-    target = matches[0];
-  }
-
-  if (!target) {
-    return { status: 'not_found' };
+  const resolved = await resolveTargetTask(client, input.chatId, input.queryOrId, false);
+  if (resolved.status !== 'found') {
+    return resolved;
   }
 
   const { error: deleteError } = await client
     .from('tasks')
     .delete()
-    .eq('id', target.id)
+    .eq('id', resolved.task.id)
     .eq('chat_id', input.chatId);
 
   if (deleteError) {
     throw new Error(`Gagal menghapus tugas: ${deleteError.message}`);
   }
 
-  return { status: 'deleted', task: target };
+  return { status: 'deleted', task: resolved.task };
 }
 
 export async function getDueUnremindedTasks(

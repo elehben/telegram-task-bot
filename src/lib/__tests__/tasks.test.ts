@@ -8,6 +8,7 @@ import {
   getDueUnremindedTasks,
   listTasks,
   markTasksReminded,
+  updateTask,
   type TaskRecord,
 } from '@/lib/tasks';
 
@@ -222,5 +223,39 @@ describe('tasks.ts', () => {
     );
     expect(formatted).toContain('1. ⬜ Olahraga pagi');
     expect(formatted).toContain('📝 30 menit');
+  });
+
+  it('updates a task schedule and resets reminded flags', async () => {
+    const existing = makeTask({ reminded: true, reminded_at: '2026-12-10T12:05:00.000Z' });
+    const updated = makeTask({
+      due_at: '2026-12-11T03:00:00.000Z',
+      reminded: false,
+      reminded_at: null,
+    });
+    let call = 0;
+    const client = createMockSupabase(({ action, payload }) => {
+      call += 1;
+      if (call === 1) {
+        expect(action).toBe('select');
+        return { data: existing, error: null };
+      }
+      expect(action).toBe('update');
+      expect(payload).toEqual({
+        due_at: '2026-12-11T03:00:00.000Z',
+        reminded: false,
+        reminded_at: null,
+      });
+      return { data: updated, error: null };
+    });
+
+    const res = await updateTask(
+      {
+        chatId: 1001,
+        queryOrId: existing.id,
+        dueAt: '2026-12-11T10:00:00+07:00',
+      },
+      client,
+    );
+    expect(res).toEqual({ status: 'updated', task: updated });
   });
 });

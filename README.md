@@ -1,6 +1,6 @@
 # Telegram Daily Task & Reminder Bot
 
-Bot Telegram serverless untuk mencatat tugas dan pengingat harian menggunakan bahasa alami. Dibangun dengan **Next.js App Router**, **Google Gemini (`gemini-2.5-flash` Function Calling)**, **Supabase (PostgreSQL)**, dan siap di-deploy ke **Vercel**.
+Bot Telegram serverless untuk mencatat tugas dan pengingat harian menggunakan bahasa alami. Dibangun dengan **Next.js App Router**, **Google Gemini (`gemini-3.8-flash` Function Calling)**, **Supabase (PostgreSQL)**, dan siap di-deploy ke **Vercel**.
 
 ---
 
@@ -112,7 +112,7 @@ Invoke-RestMethod -Uri "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"
 - `src/app/api/health/route.ts` — Health check endpoint
 - `src/app/api/telegram/route.ts` — Webhook handler Telegram
 - `src/app/api/remind/route.ts` — Endpoint cron pengingat tugas jatuh tempo
-- `src/lib/gemini.ts` — Integrasi `@google/genai` (`gemini-2.5-flash` + Function Calling)
+- `src/lib/gemini.ts` — Integrasi `@google/genai` (`gemini-3.8-flash` + Function Calling)
 - `src/lib/tasks.ts` — Operasi CRUD tugas & query pengingat ke Supabase
 - `src/lib/telegram.ts` — Pengirim pesan Telegram (chunking 4096 karakter + fallback plain-text)
 - `src/lib/supabase.ts` — Admin client Supabase (lazy-initialized)

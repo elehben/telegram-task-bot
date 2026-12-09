@@ -5,18 +5,19 @@ import {
   type FunctionDeclaration,
   type Part,
 } from '@google/genai';
-import { getDefaultTimezone, getRequiredEnv } from './env';
+import { getDefaultTimezone, getOptionalEnv, getRequiredEnv } from './env';
 import {
   completeTask,
   createTask,
   deleteTask,
   formatDateTimeInTimezone,
   listTasks,
+  updateTask,
   type TaskFilter,
 } from './tasks';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const MAX_TOOL_ITERATIONS = 4;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const MAX_TOOL_ITERATIONS = 6;
 
 const taskTools: FunctionDeclaration[] = [
   {
@@ -72,6 +73,38 @@ const taskTools: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'update_task',
+    description:
+      'Ubah judul, jadwal pengingat (due_at), catatan, atau status selesai tugas yang sudah ada.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description: 'Potongan judul tugas atau UUID tugas yang ingin diubah.',
+        },
+        title: {
+          type: Type.STRING,
+          description: 'Opsional. Judul baru tugas.',
+        },
+        due_at: {
+          type: Type.STRING,
+          description:
+            'Opsional. Jadwal baru dalam format ISO-8601 lengkap dengan offset zona waktu lokal, atau string kosong "" untuk menghapus jadwal pengingat.',
+        },
+        notes: {
+          type: Type.STRING,
+          description: 'Opsional. Catatan baru (atau string kosong "" untuk menghapus catatan).',
+        },
+        is_done: {
+          type: Type.BOOLEAN,
+          description: 'Opsional. Set true untuk selesai atau false untuk membuka kembali tugas.',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'delete_task',
     description: 'Hapus tugas berdasarkan judul atau UUID.',
     parameters: {
@@ -119,14 +152,18 @@ function buildSystemInstruction(timezone: string): string {
   const readableNow = formatDateTimeInTimezone(now.toISOString(), timezone);
 
   return [
-    'Kamu adalah asisten manajemen tugas & pengingat harian pribadi di Telegram.',
+    'Kamu adalah asisten pribadi yang cerdas, fleksibel, dan ramah di Telegram, dengan spesialisasi manajemen tugas & pengingat harian.',
     `Zona waktu pengguna saat ini adalah ${timezone}.`,
     `Waktu saat ini: ${readableNow} (ISO: ${localIso}).`,
     'Aturan perilaku:',
-    '- Gunakan Bahasa Indonesia secara default yang ramah, singkat, dan jelas untuk Telegram. Jika pengguna menulis dalam Bahasa Inggris, balas dalam Bahasa Inggris.',
-    '- Selalu gunakan tool (add_task, list_tasks, complete_task, delete_task) ketika pengguna ingin menambah, melihat, menyelesaikan, atau menghapus tugas/pengingat.',
-    '- Konversi ungkapan waktu relatif seperti "jam 8 malam", "besok jam 9 pagi", "30 menit lagi", atau "lusa sore" menjadi string ISO-8601 lengkap dengan offset zona waktu lokal berdasarkan waktu saat ini.',
-    '- Jika hasil complete_task atau delete_task berstatus ambiguous, tampilkan daftar tugas yang cocok dan minta pengguna memilih lebih spesifik.',
+    '- Gunakan Bahasa Indonesia yang natural, singkat, dan jelas untuk Telegram. Jika pengguna menulis dalam Bahasa Inggris, balas dalam Bahasa Inggris.',
+    '- Fleksibel terhadap berbagai gaya bahasa (santai, singkatan, atau formal) dan pertanyaan umum: jika pengguna bertanya hal umum (misal ide, rencana, prioritas, tips produktivitas, atau obrolan biasa), jawab langsung dengan membantu tanpa memaksakan aksi database.',
+    '- Jika pengguna meminta saran terkait jadwal atau prioritas ("hari ini enaknya kerjain apa dulu?", "evaluasi tugas saya"), panggil list_tasks lebih dulu agar jawabanmu berdasarkan daftar tugas nyata mereka.',
+    '- Gunakan tool (add_task, list_tasks, update_task, complete_task, delete_task) ketika pengguna ingin menambah, melihat, mengubah/menggeser jadwal, menyelesaikan, membuka kembali, atau menghapus tugas.',
+    '- Jika pengguna merujuk tugas lewat urutan/nomor (misal "hapus tugas nomor 2" atau "tandai yang pertama selesai"), panggil list_tasks dulu untuk melihat daftar dan UUID-nya, lalu eksekusi aksi pada UUID yang tepat.',
+    '- Konversi ungkapan waktu relatif ("jam 8 malam", "besok pagi", "30 menit lagi", "lusa sore", "jumat depan") ke ISO-8601 lengkap dengan offset zona waktu lokal. Jika jam tidak disebutkan spesifik (misal "besok pagi"), pilih jam wajar (misal 08:00) dan sebutkan jam yang dipilih dalam balasan agar pengguna bisa mengoreksi jika perlu.',
+    '- Jika pengguna menambah beberapa tugas sekaligus dalam satu pesan, kamu boleh memanggil add_task beberapa kali.',
+    '- Jika hasil complete_task, update_task, atau delete_task berstatus ambiguous, tampilkan daftar tugas yang cocok dan minta pengguna memilih lebih spesifik.',
     '- Jangan mengarang tugas yang tidak ada di database.',
   ].join('\n');
 }
@@ -178,6 +215,19 @@ async function executeToolCall(
       return result;
     }
 
+    case 'update_task': {
+      const query = typeof args.query === 'string' ? args.query : '';
+      const result = await updateTask({
+        chatId,
+        queryOrId: query,
+        title: typeof args.title === 'string' ? args.title : undefined,
+        dueAt: typeof args.due_at === 'string' ? args.due_at : undefined,
+        notes: typeof args.notes === 'string' ? args.notes : undefined,
+        isDone: typeof args.is_done === 'boolean' ? args.is_done : undefined,
+      });
+      return result;
+    }
+
     case 'delete_task': {
       const query = typeof args.query === 'string' ? args.query : '';
       const result = await deleteTask({ chatId, queryOrId: query });
@@ -194,6 +244,7 @@ export async function processTaskMessage(
   userMessage: string,
 ): Promise<string> {
   const apiKey = getRequiredEnv('GEMINI_API_KEY');
+  const model = getOptionalEnv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL) ?? DEFAULT_GEMINI_MODEL;
   const timezone = getDefaultTimezone();
   const ai = new GoogleGenAI({ apiKey });
 
@@ -208,7 +259,7 @@ export async function processTaskMessage(
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
     const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+      model,
       contents,
       config: {
         systemInstruction,
