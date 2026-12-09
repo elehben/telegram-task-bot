@@ -1,5 +1,6 @@
 import {
   GoogleGenAI,
+  ThinkingLevel,
   Type,
   type Content,
   type FunctionDeclaration,
@@ -17,7 +18,79 @@ import {
 } from './tasks';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const DEFAULT_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 const MAX_TOOL_ITERATIONS = 6;
+
+function isTransientCapacityError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const status = (error as { status?: unknown }).status;
+  if (status === 503 || status === 429) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes('503') ||
+    message.includes('UNAVAILABLE') ||
+    message.includes('high demand') ||
+    message.includes('429') ||
+    message.includes('RESOURCE_EXHAUSTED')
+  );
+}
+
+function getCandidateModels(): string[] {
+  const primary = getOptionalEnv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL) ?? DEFAULT_GEMINI_MODEL;
+  const rawFallbacks = getOptionalEnv('GEMINI_FALLBACK_MODELS');
+  const fallbacks = rawFallbacks
+    ? rawFallbacks
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean)
+    : DEFAULT_FALLBACK_MODELS;
+
+  return Array.from(new Set([primary, ...fallbacks]));
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  models: string[],
+  contents: Content[],
+  systemInstruction: string,
+) {
+  let lastError: unknown;
+
+  for (let idx = 0; idx < models.length; idx++) {
+    const model = models[idx];
+    const maxAttempts = idx === 0 ? 2 : 1;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            tools: [{ functionDeclarations: taskTools }],
+            ...(model.includes('lite')
+              ? {}
+              : { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
+          },
+        });
+      } catch (error) {
+        lastError = error;
+        if (!isTransientCapacityError(error)) {
+          throw error;
+        }
+        if (attempt + 1 < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+      }
+    }
+  }
+
+  throw lastError;
+}
 
 const taskTools: FunctionDeclaration[] = [
   {
@@ -244,7 +317,7 @@ export async function processTaskMessage(
   userMessage: string,
 ): Promise<string> {
   const apiKey = getRequiredEnv('GEMINI_API_KEY');
-  const model = getOptionalEnv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL) ?? DEFAULT_GEMINI_MODEL;
+  const models = getCandidateModels();
   const timezone = getDefaultTimezone();
   const ai = new GoogleGenAI({ apiKey });
 
@@ -258,14 +331,7 @@ export async function processTaskMessage(
   const systemInstruction = buildSystemInstruction(timezone);
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-    const response = await ai.models.generateContent({
-      model,
-      contents,
-      config: {
-        systemInstruction,
-        tools: [{ functionDeclarations: taskTools }],
-      },
-    });
+    const response = await generateWithFallback(ai, models, contents, systemInstruction);
 
     const functionCalls = response.functionCalls;
     if (!functionCalls || functionCalls.length === 0) {

@@ -10,6 +10,7 @@ import { sendChatAction, sendTelegramMessage } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 interface TelegramUpdate {
   update_id?: number;
