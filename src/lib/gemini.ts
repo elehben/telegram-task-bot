@@ -27,7 +27,7 @@ function isTransientCapacityError(error: unknown): boolean {
     return false;
   }
   const status = (error as { status?: unknown }).status;
-  if (status === 503 || status === 429) {
+  if (status === 503 || status === 504 || status === 429) {
     return true;
   }
   const name = (error as { name?: unknown }).name;
@@ -37,7 +37,9 @@ function isTransientCapacityError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
     message.includes('503') ||
+    message.includes('504') ||
     message.includes('UNAVAILABLE') ||
+    message.includes('DEADLINE_EXCEEDED') ||
     message.includes('high demand') ||
     message.includes('429') ||
     message.includes('RESOURCE_EXHAUSTED') ||

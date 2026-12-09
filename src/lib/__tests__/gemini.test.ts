@@ -64,4 +64,25 @@ describe('processTaskMessage', () => {
     expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
     expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
   });
+
+  it('falls back to secondary model on 504 DEADLINE_EXCEEDED', async () => {
+    const error504 = Object.assign(
+      new Error('{"error":{"code":504,"status":"DEADLINE_EXCEEDED"}}'),
+      { status: 504 },
+    );
+
+    generateContentMock
+      .mockRejectedValueOnce(error504)
+      .mockResolvedValueOnce({
+        text: 'Halo! Ada yang bisa saya bantu?',
+        functionCalls: undefined,
+      });
+
+    const reply = await processTaskMessage(1001, 'halo');
+
+    expect(reply).toBe('Halo! Ada yang bisa saya bantu?');
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
+    expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
+  });
 });
