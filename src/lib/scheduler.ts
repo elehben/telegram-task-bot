@@ -44,11 +44,15 @@ export async function scheduleReminderAt(dueAtIso: string | null): Promise<Sched
     return { scheduled: false, reason: 'invalid_due_at' };
   }
 
-  const notBeforeSec = Math.floor(dueMs / 1000);
+  const notBeforeSec = Math.ceil(dueMs / 1000);
   const nowSec = Math.floor(Date.now() / 1000);
   if (notBeforeSec <= nowSec) {
     return { scheduled: false, reason: 'not_in_future' };
   }
+
+  const qstashBaseUrl = (
+    getOptionalEnv('QSTASH_URL') ?? 'https://qstash.upstash.io'
+  ).replace(/\/+$/, '');
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${qstashToken}`,
@@ -63,7 +67,7 @@ export async function scheduleReminderAt(dueAtIso: string | null): Promise<Sched
 
   try {
     const destination = `${baseUrl}/api/remind`;
-    const res = await fetch(`https://qstash.upstash.io/v2/publish/${destination}`, {
+    const res = await fetch(`${qstashBaseUrl}/v2/publish/${destination}`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ trigger: 'qstash', dueAt: dueAtIso }),

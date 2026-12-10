@@ -6,6 +6,7 @@ describe('scheduler.ts', () => {
 
   beforeEach(() => {
     delete process.env.QSTASH_TOKEN;
+    delete process.env.QSTASH_URL;
     delete process.env.APP_BASE_URL;
     delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
     delete process.env.VERCEL_URL;
@@ -32,7 +33,7 @@ describe('scheduler.ts', () => {
     globalThis.fetch = fetchMock as typeof fetch;
 
     const futureIso = new Date(Date.now() + 120_000).toISOString();
-    const expectedEpoch = String(Math.floor(new Date(futureIso).getTime() / 1000));
+    const expectedEpoch = String(Math.ceil(new Date(futureIso).getTime() / 1000));
 
     const res = await scheduleReminderAt(futureIso);
 
@@ -47,6 +48,24 @@ describe('scheduler.ts', () => {
           'Upstash-Forward-Authorization': 'Bearer cron-secret-123',
         }),
       }),
+    );
+  });
+
+  it('supports regional QSTASH_URL override', async () => {
+    process.env.QSTASH_TOKEN = 'qstash-secret';
+    process.env.QSTASH_URL = 'https://qstash-eu-central-1.upstash.io/';
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'tele-task-bot.vercel.app';
+
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }));
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const futureIso = new Date(Date.now() + 120_000).toISOString();
+    const res = await scheduleReminderAt(futureIso);
+
+    expect(res).toEqual({ scheduled: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://qstash-eu-central-1.upstash.io/v2/publish/https://tele-task-bot.vercel.app/api/remind',
+      expect.any(Object),
     );
   });
 });
