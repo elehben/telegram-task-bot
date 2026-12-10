@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 interface ChatMessage {
   id: string;
@@ -67,7 +67,13 @@ const ENDPOINTS = [
 
 type HealthState =
   | { status: 'checking' }
-  | { status: 'online'; latencyMs: number }
+  | {
+      status: 'online';
+      latencyMs: number;
+      model: string;
+      scheduler: string;
+      timezone: string;
+    }
   | { status: 'offline' };
 
 function buildPreviewReply(input: string): string {
@@ -103,6 +109,7 @@ export function BotDashboard() {
   const [activePreset, setActivePreset] = useState<string>(PRESET_PROMPTS[0].id);
   const [draft, setDraft] = useState<string>('');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'init-user',
@@ -123,10 +130,21 @@ export function BotDashboard() {
     const started = performance.now();
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
-      const data = (await res.json()) as { ok?: boolean };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        model?: string;
+        scheduler?: string;
+        timezone?: string;
+      };
       const latencyMs = Math.round(performance.now() - started);
       if (res.ok && data.ok) {
-        setHealth({ status: 'online', latencyMs });
+        setHealth({
+          status: 'online',
+          latencyMs,
+          model: data.model ?? 'gemini-3.8-flash',
+          scheduler: data.scheduler ?? 'QStash + Cron',
+          timezone: data.timezone ?? 'Asia/Jakarta',
+        });
       } else {
         setHealth({ status: 'offline' });
       }
@@ -138,6 +156,10 @@ export function BotDashboard() {
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages]);
 
   const handleSelectPreset = (preset: PresetPrompt) => {
     const time = getCurrentTimeLabel();
@@ -206,6 +228,10 @@ export function BotDashboard() {
         ? 'API Offline'
         : 'Memeriksa API...';
 
+  const activeModel = health.status === 'online' ? health.model : 'gemini-3.8-flash';
+  const activeScheduler = health.status === 'online' ? health.scheduler : 'QStash + Cron';
+  const activeTimezone = health.status === 'online' ? health.timezone : 'Asia/Jakarta';
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -242,7 +268,7 @@ export function BotDashboard() {
               otomatis tepat waktu ke Telegram.
             </p>
           </div>
-          <span className="tz-badge mono">WIB · Asia/Jakarta</span>
+          <span className="tz-badge mono">WIB · {activeTimezone}</span>
         </section>
 
         <div className="workspace">
@@ -288,6 +314,7 @@ export function BotDashboard() {
                   </div>
                 </div>
               ))}
+              <div ref={messagesEndRef} />
             </div>
 
             <form className="tg-composer" onSubmit={handleSubmit}>
@@ -311,7 +338,7 @@ export function BotDashboard() {
               <div className="spec-list">
                 <div className="spec-row">
                   <span className="spec-key">Model</span>
-                  <span className="spec-val mono">gemini-3.8-flash</span>
+                  <span className="spec-val mono">{activeModel}</span>
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Fallback</span>
@@ -319,7 +346,7 @@ export function BotDashboard() {
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Penjadwal</span>
-                  <span className="spec-val">QStash + Cron</span>
+                  <span className="spec-val">{activeScheduler}</span>
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Database</span>

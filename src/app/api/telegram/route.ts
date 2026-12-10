@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   getDefaultTimezone,
   getOptionalEnv,
+  isTimingSafeEqual,
   parseAllowedChatIds,
 } from '@/lib/env';
 import { processTaskMessage } from '@/lib/gemini';
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
   const expectedSecret = getOptionalEnv('TELEGRAM_WEBHOOK_SECRET');
   if (expectedSecret) {
     const providedSecret = request.headers.get('x-telegram-bot-api-secret-token');
-    if (providedSecret !== expectedSecret) {
+    if (!isTimingSafeEqual(providedSecret, expectedSecret)) {
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
   }

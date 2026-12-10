@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDefaultTimezone, getOptionalEnv } from '@/lib/env';
+import { getDefaultTimezone, getOptionalEnv, isTimingSafeEqual } from '@/lib/env';
 import {
   formatDateTimeInTimezone,
   getDueUnremindedTasks,
@@ -18,7 +18,7 @@ function isAuthorizedCron(request: Request): boolean {
   }
 
   const authHeader = request.headers.get('authorization');
-  return authHeader === `Bearer ${cronSecret}`;
+  return isTimingSafeEqual(authHeader, `Bearer ${cronSecret}`);
 }
 
 function formatReminderMessage(tasks: TaskRecord[], timezone: string): string {

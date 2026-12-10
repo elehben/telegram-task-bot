@@ -42,9 +42,9 @@ a:focus-visible {
 }
 
 .shell {
-  max-width: 1040px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: 1.5rem clamp(1.25rem, 3vw, 2.5rem) 3rem;
 }
 
 /* Header */
@@ -169,8 +169,8 @@ a:focus-visible {
 /* Main Grid */
 .workspace {
   display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.85fr);
+  gap: 1.5rem;
   align-items: start;
 }
 

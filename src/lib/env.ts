@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 export function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) {
@@ -33,4 +35,16 @@ export function parseAllowedChatIds(raw = process.env.ALLOWED_TELEGRAM_CHAT_IDS)
   }
 
   return ids.size > 0 ? ids : null;
+}
+
+export function isTimingSafeEqual(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') {
+    return false;
+  }
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return timingSafeEqual(bufA, bufB);
 }
