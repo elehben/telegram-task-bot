@@ -39,6 +39,16 @@ describe('/api/remind', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 401 fail-closed when CRON_SECRET is not set', async () => {
+    delete process.env.CRON_SECRET;
+    const req = new Request('http://localhost/api/remind', {
+      method: 'GET',
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+  });
+
   it('groups tasks by chat_id and marks reminded only for successful sends', async () => {
     mocks.getDueUnremindedTasks.mockResolvedValue([
       {

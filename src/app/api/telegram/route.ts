@@ -60,11 +60,14 @@ function extractCommand(text: string): string | null {
 
 export async function POST(request: Request) {
   const expectedSecret = getOptionalEnv('TELEGRAM_WEBHOOK_SECRET');
-  if (expectedSecret) {
-    const providedSecret = request.headers.get('x-telegram-bot-api-secret-token');
-    if (!isTimingSafeEqual(providedSecret, expectedSecret)) {
-      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-    }
+  if (!expectedSecret) {
+    console.error('TELEGRAM_WEBHOOK_SECRET is not configured');
+    return NextResponse.json({ ok: false, error: 'Server misconfigured' }, { status: 500 });
+  }
+
+  const providedSecret = request.headers.get('x-telegram-bot-api-secret-token');
+  if (!isTimingSafeEqual(providedSecret, expectedSecret)) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
   let update: TelegramUpdate;

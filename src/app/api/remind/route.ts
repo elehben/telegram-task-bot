@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 function isAuthorizedCron(request: Request): boolean {
   const cronSecret = getOptionalEnv('CRON_SECRET');
   if (!cronSecret) {
-    return true;
+    console.error('CRON_SECRET is not configured');
+    return false;
   }
 
   const authHeader = request.headers.get('authorization');

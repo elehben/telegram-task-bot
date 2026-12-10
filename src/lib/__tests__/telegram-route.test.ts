@@ -47,6 +47,17 @@ describe('POST /api/telegram', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 500 fail-closed when TELEGRAM_WEBHOOK_SECRET is not set', async () => {
+    delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    const req = new Request('http://localhost/api/telegram', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(500);
+  });
+
   it('handles /start without calling Gemini', async () => {
     const req = new Request('http://localhost/api/telegram', {
       method: 'POST',
