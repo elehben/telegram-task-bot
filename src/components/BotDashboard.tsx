@@ -215,16 +215,17 @@ export function BotDashboard() {
         </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-eyebrow">Next.js Webhook • Google Gemini • Supabase</div>
-        <h1>Asisten Tugas &amp; Pengingat Harian di Telegram</h1>
-        <p className="hero-desc">
-          Kelola daftar tugas, ubah jadwal, dan terima pengingat otomatis dengan bahasa alami.
-          Coba simulasi perintah di bawah atau salin endpoint serverless untuk integrasi.
-        </p>
-      </section>
+      <main>
+        <section className="hero">
+          <div className="hero-eyebrow">Next.js Webhook • Google Gemini • Supabase</div>
+          <h1>Asisten Tugas &amp; Pengingat Harian di Telegram</h1>
+          <p className="hero-desc">
+            Kelola daftar tugas, ubah jadwal, dan terima pengingat otomatis dengan bahasa alami.
+            Coba simulasi perintah di bawah atau salin endpoint serverless untuk integrasi.
+          </p>
+        </section>
 
-      <div className="workspace">
+        <div className="workspace">
         <section className="tg-window" aria-label="Simulasi Chat Telegram">
           <div className="tg-header">
             <div className="tg-profile">
@@ -271,6 +272,7 @@ export function BotDashboard() {
             <input
               type="text"
               className="tg-input"
+              aria-label="Ketik simulasi pesan"
               placeholder='Ketik simulasi pesan, misal: "Ingatkan rapat jam 3"'
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -346,7 +348,8 @@ export function BotDashboard() {
             </div>
           </section>
         </aside>
-      </div>
+        </div>
+      </main>
 
       <footer className="footer">
         <span>Telegram Task &amp; Reminder Bot</span>

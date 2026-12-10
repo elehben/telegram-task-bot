@@ -26,5 +26,9 @@
     "eslint-config-next": "^15.3.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.2"
-  }
+  },
+  "browserslist": [
+    "defaults and supports es6-module",
+    "not ie <= 11"
+  ]
 }
