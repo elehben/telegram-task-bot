@@ -50,21 +50,18 @@ const PRESET_PROMPTS: PresetPrompt[] = [
 const ENDPOINTS = [
   {
     method: 'GET',
-    isPost: false,
     path: '/api/health',
     note: 'Cek status layanan server Next.js secara langsung.',
   },
   {
     method: 'POST',
-    isPost: true,
     path: '/api/telegram',
     note: 'Webhook Telegram tervalidasi header x-telegram-bot-api-secret-token.',
   },
   {
-    method: 'GET / POST',
-    isPost: false,
+    method: 'POST',
     path: '/api/remind',
-    note: 'Cron pengingat tugas jatuh tempo dengan Bearer CRON_SECRET.',
+    note: 'Trigger pengingat jatuh tempo via QStash atau cron Bearer CRON_SECRET.',
   },
 ];
 
@@ -94,6 +91,11 @@ function buildPreviewReply(input: string): string {
     return 'Tugas tersebut sudah dihapus dari daftar Anda.';
   }
   return `Siap! Permintaan "${input.trim()}" akan diproses oleh Gemini AI di webhook Telegram Anda.`;
+}
+
+function getCurrentTimeLabel(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
 export function BotDashboard() {
@@ -138,10 +140,30 @@ export function BotDashboard() {
   }, [checkHealth]);
 
   const handleSelectPreset = (preset: PresetPrompt) => {
+    const time = getCurrentTimeLabel();
     setActivePreset(preset.id);
+    setMessages((prev) => [
+      ...prev.slice(-4),
+      { id: `${preset.id}-u-${Date.now()}`, sender: 'user', text: preset.userText, time },
+      { id: `${preset.id}-b-${Date.now() + 1}`, sender: 'bot', text: preset.botReply, time },
+    ]);
+  };
+
+  const handleResetChat = () => {
+    setActivePreset(PRESET_PROMPTS[0].id);
     setMessages([
-      { id: `${preset.id}-u`, sender: 'user', text: preset.userText, time: '09:00' },
-      { id: `${preset.id}-b`, sender: 'bot', text: preset.botReply, time: '09:00' },
+      {
+        id: 'init-user',
+        sender: 'user',
+        text: PRESET_PROMPTS[0].userText,
+        time: '09:00',
+      },
+      {
+        id: 'init-bot',
+        sender: 'bot',
+        text: PRESET_PROMPTS[0].botReply,
+        time: '09:00',
+      },
     ]);
   };
 
@@ -150,11 +172,7 @@ export function BotDashboard() {
     const text = draft.trim();
     if (!text) return;
 
-    const now = new Date();
-    const time = `${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes(),
-    ).padStart(2, '0')}`;
-
+    const time = getCurrentTimeLabel();
     setActivePreset('');
     setDraft('');
     setMessages((prev) => [
@@ -183,7 +201,7 @@ export function BotDashboard() {
 
   const statusLabel =
     health.status === 'online'
-      ? `API Online • ${health.latencyMs} ms`
+      ? `API Online · ${health.latencyMs} ms`
       : health.status === 'offline'
         ? 'API Offline'
         : 'Memeriksa API...';
@@ -192,8 +210,8 @@ export function BotDashboard() {
     <div className="shell">
       <header className="topbar">
         <div className="brand-group">
-          <div className="brand-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
               <path
                 d="M21 4L3 11.2L9.6 13.7L17.4 7.8L11.8 14.8L11.6 19.6L15.1 16.2L18.9 19L21 4Z"
                 fill="currentColor"
@@ -202,13 +220,13 @@ export function BotDashboard() {
           </div>
           <div>
             <div className="brand-name">Telegram Task Bot</div>
-            <div className="brand-tag">Serverless Daily Reminder</div>
+            <div className="brand-tag">Webhook &amp; Reminder Console</div>
           </div>
         </div>
 
-        <div className="status-pill">
+        <div className="status-bar">
           <span className={dotClass} aria-hidden="true" />
-          <span>{statusLabel}</span>
+          <span className="mono">{statusLabel}</span>
           <button type="button" className="ghost-btn" onClick={() => void checkHealth()}>
             Cek Ulang
           </button>
@@ -216,144 +234,148 @@ export function BotDashboard() {
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero-eyebrow">Next.js Webhook • Google Gemini • Supabase</div>
-          <h1>Asisten Tugas &amp; Pengingat Harian di Telegram</h1>
-          <p className="hero-desc">
-            Kelola daftar tugas, ubah jadwal, dan terima pengingat otomatis dengan bahasa alami.
-            Coba simulasi perintah di bawah atau salin endpoint serverless untuk integrasi.
-          </p>
+        <section className="intro">
+          <div>
+            <h1>Asisten Tugas &amp; Pengingat Harian</h1>
+            <p className="intro-desc">
+              Catat tugas dengan bahasa alami, ubah jadwal lewat chat, dan kirim pengingat
+              otomatis tepat waktu ke Telegram.
+            </p>
+          </div>
+          <span className="tz-badge mono">WIB · Asia/Jakarta</span>
         </section>
 
         <div className="workspace">
-        <section className="tg-window" aria-label="Simulasi Chat Telegram">
-          <div className="tg-header">
-            <div className="tg-profile">
-              <div className="tg-avatar" aria-hidden="true">
-                TB
-              </div>
-              <div>
-                <div className="tg-title">Asisten Tugas Harian</div>
-                <div className="tg-subtitle">bot • siap menerima perintah</div>
-              </div>
-            </div>
-            <span className="tg-badge">Preview Interaktif</span>
-          </div>
-
-          <div className="tg-prompts" role="tablist" aria-label="Contoh perintah cepat">
-            {PRESET_PROMPTS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                role="tab"
-                aria-selected={activePreset === preset.id}
-                className={`prompt-pill ${activePreset === preset.id ? 'active' : ''}`}
-                onClick={() => handleSelectPreset(preset)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="tg-messages">
-            {messages.map((msg) => (
-              <div key={msg.id} className={`msg-row ${msg.sender}`}>
-                <div className={`msg-bubble ${msg.sender}`}>
-                  <div>{msg.text}</div>
-                  <div className="msg-meta">
-                    {msg.time} {msg.sender === 'user' ? '✓✓' : ''}
-                  </div>
+          <section className="tg-window" aria-label="Simulasi Chat Telegram">
+            <div className="tg-header">
+              <div className="tg-profile">
+                <div className="tg-avatar" aria-hidden="true">
+                  TB
+                </div>
+                <div>
+                  <div className="tg-title">Asisten Tugas Harian</div>
+                  <div className="tg-subtitle">simulasi perintah lokal</div>
                 </div>
               </div>
-            ))}
-          </div>
-
-          <form className="tg-composer" onSubmit={handleSubmit}>
-            <input
-              type="text"
-              className="tg-input"
-              aria-label="Ketik simulasi pesan"
-              placeholder='Ketik simulasi pesan, misal: "Ingatkan rapat jam 3"'
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button type="submit" className="tg-send">
-              Kirim
-            </button>
-          </form>
-        </section>
-
-        <aside className="sidebar">
-          <section className="card" aria-label="Konfigurasi Sistem">
-            <h2 className="card-title">Arsitektur Aktif</h2>
-            <div className="spec-list">
-              <div className="spec-row">
-                <span className="spec-key">Model Utama</span>
-                <span className="spec-val mono">gemini-3.8-flash</span>
-              </div>
-              <div className="spec-row">
-                <span className="spec-key">Auto Fallback</span>
-                <span className="spec-val mono">3.6-flash → 3.5-lite</span>
-              </div>
-              <div className="spec-row">
-                <span className="spec-key">Database</span>
-                <span className="spec-val">Supabase PostgreSQL (RLS)</span>
-              </div>
-              <div className="spec-row">
-                <span className="spec-key">Zona Waktu</span>
-                <span className="spec-val">Asia/Jakarta (WIB)</span>
-              </div>
+              <button type="button" className="ghost-btn" onClick={handleResetChat}>
+                Reset
+              </button>
             </div>
-          </section>
 
-          <section className="card" aria-label="Endpoint Serverless">
-            <h2 className="card-title">Endpoint API</h2>
-            <div className="endpoint-stack">
-              {ENDPOINTS.map((ep) => (
-                <div key={ep.path} className="endpoint-card">
-                  <div className="endpoint-head">
-                    <div className="endpoint-left">
-                      <span className={`method ${ep.isPost ? 'post' : ''}`}>{ep.method}</span>
-                      <code className="endpoint-url">{ep.path}</code>
+            <div className="tg-prompts" role="tablist" aria-label="Contoh perintah cepat">
+              {PRESET_PROMPTS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activePreset === preset.id}
+                  className={`prompt-pill ${activePreset === preset.id ? 'active' : ''}`}
+                  onClick={() => handleSelectPreset(preset)}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="tg-messages">
+              {messages.map((msg) => (
+                <div key={msg.id} className={`msg-row ${msg.sender}`}>
+                  <div className={`msg-bubble ${msg.sender}`}>
+                    <div>{msg.text}</div>
+                    <div className="msg-meta mono">
+                      {msg.time} {msg.sender === 'user' ? '✓✓' : ''}
                     </div>
-                    <button
-                      type="button"
-                      className="endpoint-copy"
-                      onClick={() => void handleCopyPath(ep.path)}
-                    >
-                      {copiedPath === ep.path ? 'Tersalin' : 'Salin URL'}
-                    </button>
                   </div>
-                  <p className="endpoint-note">{ep.note}</p>
                 </div>
               ))}
             </div>
+
+            <form className="tg-composer" onSubmit={handleSubmit}>
+              <input
+                type="text"
+                className="tg-input"
+                aria-label="Ketik simulasi pesan"
+                placeholder='Coba ketik: "Ingatkan rapat jam 3 sore"'
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button type="submit" className="tg-send">
+                Kirim
+              </button>
+            </form>
           </section>
 
-          <section className="card" aria-label="Perintah Cepat Bot">
-            <h2 className="card-title">Perintah Cepat</h2>
-            <div className="cmd-list">
-              <div className="cmd-chip">
-                <code>/start</code>
-                <span>Mulai &amp; contoh</span>
+          <aside className="sidebar">
+            <section className="panel" aria-label="Konfigurasi Runtime">
+              <h2 className="panel-title">Runtime</h2>
+              <div className="spec-list">
+                <div className="spec-row">
+                  <span className="spec-key">Model</span>
+                  <span className="spec-val mono">gemini-3.8-flash</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Fallback</span>
+                  <span className="spec-val mono">3.6-flash → 3.5-lite</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Penjadwal</span>
+                  <span className="spec-val">QStash + Cron</span>
+                </div>
+                <div className="spec-row">
+                  <span className="spec-key">Database</span>
+                  <span className="spec-val">Supabase PostgreSQL</span>
+                </div>
               </div>
-              <div className="cmd-chip">
-                <code>/list</code>
-                <span>Tugas aktif</span>
+            </section>
+
+            <section className="panel" aria-label="Endpoint Serverless">
+              <h2 className="panel-title">Endpoint API</h2>
+              <div className="endpoint-stack">
+                {ENDPOINTS.map((ep) => (
+                  <div key={ep.path} className="endpoint-row">
+                    <div className="endpoint-head">
+                      <div className="endpoint-left">
+                        <span className="method mono">{ep.method}</span>
+                        <code className="endpoint-url">{ep.path}</code>
+                      </div>
+                      <button
+                        type="button"
+                        className="endpoint-copy"
+                        onClick={() => void handleCopyPath(ep.path)}
+                      >
+                        {copiedPath === ep.path ? 'Tersalin' : 'Salin'}
+                      </button>
+                    </div>
+                    <p className="endpoint-note">{ep.note}</p>
+                  </div>
+                ))}
               </div>
-              <div className="cmd-chip">
-                <code>/help</code>
-                <span>Panduan</span>
+            </section>
+
+            <section className="panel" aria-label="Perintah Cepat Bot">
+              <h2 className="panel-title">Perintah Bot</h2>
+              <div className="cmd-table">
+                <div className="cmd-row">
+                  <code>/start</code>
+                  <span>Mulai &amp; contoh penggunaan</span>
+                </div>
+                <div className="cmd-row">
+                  <code>/list</code>
+                  <span>Lihat daftar tugas aktif</span>
+                </div>
+                <div className="cmd-row">
+                  <code>/help</code>
+                  <span>Panduan perintah bot</span>
+                </div>
               </div>
-            </div>
-          </section>
-        </aside>
+            </section>
+          </aside>
         </div>
       </main>
 
       <footer className="footer">
-        <span>Telegram Task &amp; Reminder Bot</span>
-        <span>Webhook + Cron Serverless Architecture</span>
+        <span>Telegram Task Bot</span>
+        <span className="mono">Next.js · Gemini · Supabase · QStash</span>
       </footer>
     </div>
   );
