@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#050810" />
+    </linearGradient>
+    <linearGradient id="plane" x1="14" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="2" />
+
+  <!-- Paper plane -->
+  <path
+    d="M47.5 17.5L15.8 29.9c-1.4.55-1.38 2.55.04 3.07l8.26 3.01 3.16 9.65c.46 1.4 2.24 1.77 3.2.67l4.6-5.26 8.32 6.08c1.14.83 2.75.2 3.04-1.18l3.7-26.27c.24-1.66-1.36-2.94-2.82-2.17z"
+    fill="url(#plane)"
+  />
+  <path
+    d="M24.1 35.98l17.7-13.28-13.9 15.84-.86 6.13-2.94-8.69z"
+    fill="#e0f2fe"
+    fill-opacity="0.85"
+  />
+
+  <!-- Emerald task-check badge -->
+  <circle cx="48" cy="48" r="10" fill="#050810" />
+  <circle cx="48" cy="48" r="8.5" fill="#10b981" />
+  <path
+    d="M44.3 48.2l2.4 2.4 5-5"
+    stroke="#050810"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
