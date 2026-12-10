@@ -95,15 +95,17 @@ Invoke-RestMethod -Uri "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"
 ### 7. Pengaturan Cron Pengingat (`/api/remind`)
 
 - **Vercel Cron (`vercel.json`):** File `vercel.json` bawaan menjadwalkan `/api/remind` sekali sehari (`0 0 * * *`) karena **Vercel Hobby** membatasi cron maksimal 1 kali per hari.
-- **Pengingat Setiap 5 Menit (Gratis dengan cron-job.org atau Vercel Pro):**
-  Jika Anda memakai Vercel Hobby tetapi ingin pengingat dikirim setiap 5 menit:
+- **Pengingat Setiap 1 Menit (Gratis dengan cron-job.org):**
+  Jika Anda memakai Vercel Hobby tetapi ingin pengingat masuk cepat (keterlambatan maksimal < 1 menit):
   1. Daftar gratis di [cron-job.org](https://cron-job.org/).
   2. Buat cron job baru dengan URL: `https://<DOMAIN_VERCEL>/api/remind`
-  3. Jadwalkan setiap **5 menit** (`*/5 * * * *`).
+  3. Jadwalkan setiap **1 menit** (`* * * * *`).
   4. Pada bagian **Headers**, tambahkan:
      - Key: `Authorization`
      - Value: `Bearer <CRON_SECRET>`
   5. Simpan dan aktifkan cron job tersebut.
+- **Pengingat Presisi Detik (Opsional dengan Upstash QStash):**
+  Jika ingin pengingat dikirim tepat pada detik `due_at`, tambahkan `QSTASH_TOKEN` (dari [Upstash Console](https://console.upstash.com/)) ke Environment Variables Vercel. Saat tugas dibuat atau dijadwalkan ulang, server otomatis menjadwalkan trigger ke `/api/remind` tepat pada waktu `due_at`.
 
 ---
 

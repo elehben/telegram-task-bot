@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getDefaultTimezone } from './env';
+import { scheduleReminderAt } from './scheduler';
 import { getSupabaseAdmin } from './supabase';
 
 export interface TaskRecord {
@@ -167,7 +168,11 @@ export async function createTask(
     throw new Error(`Gagal membuat tugas: ${error.message}`);
   }
 
-  return data as TaskRecord;
+  const created = data as TaskRecord;
+  if (created.due_at) {
+    await scheduleReminderAt(created.due_at);
+  }
+  return created;
 }
 
 export async function listTasks(
@@ -362,7 +367,11 @@ export async function updateTask(
     throw new Error(`Gagal memperbarui tugas: ${updateError.message}`);
   }
 
-  return { status: 'updated', task: updated as TaskRecord };
+  const updatedTask = updated as TaskRecord;
+  if (input.dueAt !== undefined && updatedTask.due_at && !updatedTask.is_done) {
+    await scheduleReminderAt(updatedTask.due_at);
+  }
+  return { status: 'updated', task: updatedTask };
 }
 
 export async function deleteTask(
