@@ -228,7 +228,7 @@ export function BotDashboard() {
         ? 'API Offline'
         : 'Memeriksa API...';
 
-  const activeModel = health.status === 'online' ? health.model : 'gemini-3.8-flash';
+  const activeModel = health.status === 'online' ? health.model : 'gemini-3.5-flash-lite';
   const activeScheduler = health.status === 'online' ? health.scheduler : 'QStash + Cron';
   const activeTimezone = health.status === 'online' ? health.timezone : 'Asia/Jakarta';
 
@@ -342,7 +342,7 @@ export function BotDashboard() {
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Fallback</span>
-                  <span className="spec-val mono">3.6-flash → 3.5-lite</span>
+                  <span className="spec-val mono">3.6-flash → 3.8-flash</span>
                 </div>
                 <div className="spec-row">
                   <span className="spec-key">Penjadwal</span>
@@ -389,6 +389,10 @@ export function BotDashboard() {
                 <div className="cmd-row">
                   <code>/list</code>
                   <span>Lihat daftar tugas aktif</span>
+                </div>
+                <div className="cmd-row">
+                  <code>/model</code>
+                  <span>Pilih model AI Gemini</span>
                 </div>
                 <div className="cmd-row">
                   <code>/help</code>

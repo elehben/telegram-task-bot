@@ -41,7 +41,7 @@ describe('processTaskMessage', () => {
 
     expect(reply).toBe('Halo! Ada tugas yang bisa saya bantu catat hari ini?');
     expect(generateContentMock).toHaveBeenCalledTimes(2);
-    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
+    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.5-flash-lite');
     expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
   });
 
@@ -61,7 +61,7 @@ describe('processTaskMessage', () => {
 
     expect(reply).toBe('Siap, ada yang bisa dibantu?');
     expect(generateContentMock).toHaveBeenCalledTimes(2);
-    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
+    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.5-flash-lite');
     expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
   });
 
@@ -82,7 +82,7 @@ describe('processTaskMessage', () => {
 
     expect(reply).toBe('Halo! Ada yang bisa saya bantu?');
     expect(generateContentMock).toHaveBeenCalledTimes(2);
-    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.8-flash');
+    expect(generateContentMock.mock.calls[0][0].model).toBe('gemini-3.5-flash-lite');
     expect(generateContentMock.mock.calls[1][0].model).toBe('gemini-3.6-flash');
   });
 });

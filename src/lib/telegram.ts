@@ -4,6 +4,15 @@ export const TELEGRAM_MAX_MESSAGE_LENGTH = 4096;
 
 export type TelegramParseMode = 'HTML' | 'Markdown' | 'MarkdownV2';
 
+export interface InlineKeyboardButton {
+  text: string;
+  callback_data: string;
+}
+
+export interface InlineKeyboardMarkup {
+  inline_keyboard: InlineKeyboardButton[][];
+}
+
 export function chunkTelegramText(
   text: string,
   maxLength: number = TELEGRAM_MAX_MESSAGE_LENGTH,
@@ -62,15 +71,18 @@ async function postTelegramApi(
 export async function sendTelegramMessage(
   chatId: number,
   text: string,
-  options?: { parseMode?: TelegramParseMode },
+  options?: { parseMode?: TelegramParseMode; replyMarkup?: InlineKeyboardMarkup },
 ): Promise<void> {
   const token = getRequiredEnv('TELEGRAM_BOT_TOKEN');
   const chunks = chunkTelegramText(text);
 
-  for (const chunk of chunks) {
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const isLastChunk = i === chunks.length - 1;
     const basePayload: Record<string, unknown> = {
       chat_id: chatId,
       text: chunk,
+      ...(isLastChunk && options?.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
     };
 
     if (options?.parseMode) {
@@ -103,6 +115,41 @@ export async function sendTelegramMessage(
       const detail = await res.text().catch(() => '');
       throw new Error(`Telegram sendMessage failed (${res.status}): ${detail}`);
     }
+  }
+}
+
+export async function editTelegramMessage(
+  chatId: number,
+  messageId: number,
+  text: string,
+  options?: { replyMarkup?: InlineKeyboardMarkup },
+): Promise<void> {
+  const token = getRequiredEnv('TELEGRAM_BOT_TOKEN');
+  const res = await postTelegramApi(token, 'editMessageText', {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    ...(options?.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    console.warn(`Telegram editMessageText failed (${res.status}): ${detail}`);
+  }
+}
+
+export async function answerCallbackQuery(
+  callbackQueryId: string,
+  text?: string,
+): Promise<void> {
+  const token = getRequiredEnv('TELEGRAM_BOT_TOKEN');
+  const res = await postTelegramApi(token, 'answerCallbackQuery', {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+  });
+
+  if (!res.ok) {
+    console.warn(`Telegram answerCallbackQuery failed (${res.status})`);
   }
 }
 

@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import {
+  AVAILABLE_GEMINI_MODELS,
+  getChatPreferredModel,
+  isSupportedGeminiModel,
+  setChatPreferredModel,
+} from '@/lib/chat-settings';
+import {
   getDefaultTimezone,
   getOptionalEnv,
   isTimingSafeEqual,
@@ -7,7 +13,13 @@ import {
 } from '@/lib/env';
 import { processTaskMessage } from '@/lib/gemini';
 import { formatTaskList, listTasks } from '@/lib/tasks';
-import { sendChatAction, sendTelegramMessage } from '@/lib/telegram';
+import {
+  answerCallbackQuery,
+  editTelegramMessage,
+  sendChatAction,
+  sendTelegramMessage,
+  type InlineKeyboardMarkup,
+} from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +33,16 @@ interface TelegramUpdate {
       id?: number;
     };
     text?: string;
+  };
+  callback_query?: {
+    id: string;
+    data?: string;
+    message?: {
+      message_id?: number;
+      chat?: {
+        id?: number;
+      };
+    };
   };
 }
 
@@ -36,6 +58,7 @@ const START_MESSAGE = [
   '',
   'Perintah cepat:',
   '/list — Lihat daftar tugas aktif',
+  '/model — Pilih model AI Gemini',
   '/help — Panduan penggunaan',
 ].join('\n');
 
@@ -46,9 +69,50 @@ const HELP_MESSAGE = [
   '2. Lihat tugas: /list atau "Tugas hari ini apa?"',
   '3. Selesaikan tugas: "Selesai meeting tim" atau "Tandai beli susu done"',
   '4. Hapus tugas: "Hapus tugas beli susu"',
+  '5. Ganti model AI: /model',
   '',
   'Bot otomatis memahami waktu relatif sesuai zona waktu yang dikonfigurasi.',
 ].join('\n');
+
+const MODEL_CALLBACK_PREFIX = 'set_model:';
+
+function buildModelMenu(preferredModel: string | null): {
+  text: string;
+  replyMarkup: InlineKeyboardMarkup;
+} {
+  const defaultModel =
+    getOptionalEnv('GEMINI_MODEL', 'gemini-3.5-flash-lite') ?? 'gemini-3.5-flash-lite';
+  const activeLabel = preferredModel ?? `${defaultModel} (Default Server)`;
+
+  const rows = AVAILABLE_GEMINI_MODELS.map((option) => {
+    const isSelected = preferredModel === option.id;
+    return [
+      {
+        text: `${isSelected ? '✅ ' : ''}${option.label}`,
+        callback_data: `${MODEL_CALLBACK_PREFIX}${option.id}`,
+      },
+    ];
+  });
+
+  rows.push([
+    {
+      text: `${preferredModel === null ? '✅ ' : ''}🔄 Default Server (${defaultModel})`,
+      callback_data: `${MODEL_CALLBACK_PREFIX}default`,
+    },
+  ]);
+
+  const text = [
+    '🤖 Pilih Model Gemini AI',
+    `Model aktif saat ini: ${activeLabel}`,
+    '',
+    ...AVAILABLE_GEMINI_MODELS.map((m) => `• ${m.label} — ${m.description}`),
+  ].join('\n');
+
+  return {
+    text,
+    replyMarkup: { inline_keyboard: rows },
+  };
+}
 
 function extractCommand(text: string): string | null {
   const firstToken = text.trim().split(/\s+/)[0];
@@ -74,6 +138,55 @@ export async function POST(request: Request) {
   try {
     update = (await request.json()) as TelegramUpdate;
   } catch {
+    return NextResponse.json({ ok: true });
+  }
+
+  if (update.callback_query) {
+    const cb = update.callback_query;
+    const cbChatId = cb.message?.chat?.id;
+    const cbMessageId = cb.message?.message_id;
+    const data = cb.data ?? '';
+
+    if (typeof cbChatId !== 'number') {
+      await answerCallbackQuery(cb.id).catch(() => undefined);
+      return NextResponse.json({ ok: true });
+    }
+
+    try {
+      const allowedChatIds = parseAllowedChatIds();
+      if (allowedChatIds && !allowedChatIds.has(cbChatId)) {
+        await answerCallbackQuery(cb.id, 'Akses ditolak.');
+        return NextResponse.json({ ok: true });
+      }
+
+      if (data.startsWith(MODEL_CALLBACK_PREFIX)) {
+        const target = data.slice(MODEL_CALLBACK_PREFIX.length);
+        const nextModel = target === 'default' ? null : target;
+
+        if (nextModel !== null && !isSupportedGeminiModel(nextModel)) {
+          await answerCallbackQuery(cb.id, 'Model tidak dikenal.');
+          return NextResponse.json({ ok: true });
+        }
+
+        await setChatPreferredModel(cbChatId, nextModel);
+        const menu = buildModelMenu(nextModel);
+        await answerCallbackQuery(
+          cb.id,
+          nextModel ? `Model diubah ke ${nextModel}` : 'Model direset ke default server',
+        );
+        if (typeof cbMessageId === 'number') {
+          await editTelegramMessage(cbChatId, cbMessageId, menu.text, {
+            replyMarkup: menu.replyMarkup,
+          });
+        }
+      } else {
+        await answerCallbackQuery(cb.id);
+      }
+    } catch (error) {
+      console.error('Error handling callback query:', error);
+      await answerCallbackQuery(cb.id, 'Gagal menyimpan pilihan model.').catch(() => undefined);
+    }
+
     return NextResponse.json({ ok: true });
   }
 
@@ -103,6 +216,13 @@ export async function POST(request: Request) {
 
     if (command === '/help') {
       await sendTelegramMessage(chatId, HELP_MESSAGE);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (command === '/model') {
+      const preferredModel = await getChatPreferredModel(chatId);
+      const menu = buildModelMenu(preferredModel);
+      await sendTelegramMessage(chatId, menu.text, { replyMarkup: menu.replyMarkup });
       return NextResponse.json({ ok: true });
     }
 

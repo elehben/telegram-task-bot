@@ -6,6 +6,7 @@ import {
   type FunctionDeclaration,
   type Part,
 } from '@google/genai';
+import { getChatPreferredModel } from './chat-settings';
 import { getDefaultTimezone, getOptionalEnv, getRequiredEnv } from './env';
 import {
   completeTask,
@@ -17,8 +18,8 @@ import {
   type TaskFilter,
 } from './tasks';
 
-const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
-const DEFAULT_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash'];
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -48,7 +49,7 @@ function isTransientCapacityError(error: unknown): boolean {
   );
 }
 
-function getCandidateModels(): string[] {
+export function getCandidateModels(preferredModel?: string | null): string[] {
   const primary = getOptionalEnv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL) ?? DEFAULT_GEMINI_MODEL;
   const rawFallbacks = getOptionalEnv('GEMINI_FALLBACK_MODELS');
   const fallbacks = rawFallbacks
@@ -58,7 +59,9 @@ function getCandidateModels(): string[] {
         .filter(Boolean)
     : DEFAULT_FALLBACK_MODELS;
 
-  return Array.from(new Set([primary, ...fallbacks]));
+  return Array.from(
+    new Set([...(preferredModel ? [preferredModel] : []), primary, ...fallbacks]),
+  );
 }
 
 async function generateWithFallback(
@@ -320,7 +323,8 @@ export async function processTaskMessage(
   userMessage: string,
 ): Promise<string> {
   const apiKey = getRequiredEnv('GEMINI_API_KEY');
-  const models = getCandidateModels();
+  const preferredModel = await getChatPreferredModel(chatId);
+  const models = getCandidateModels(preferredModel);
   const timezone = getDefaultTimezone();
   const ai = new GoogleGenAI({
     apiKey,

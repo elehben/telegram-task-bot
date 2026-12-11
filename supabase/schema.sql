@@ -45,3 +45,18 @@ create trigger trg_tasks_updated_at
 -- Note: SUPABASE_SERVICE_ROLE_KEY bypasses RLS on the server, while anon/authenticated
 -- clients have no access without explicit policies.
 alter table public.tasks enable row level security;
+
+-- Per-chat preferences (e.g. selected Gemini model via /model)
+create table if not exists public.chat_settings (
+  chat_id bigint primary key,
+  gemini_model text not null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_chat_settings_updated_at on public.chat_settings;
+create trigger trg_chat_settings_updated_at
+  before update on public.chat_settings
+  for each row
+  execute function public.set_tasks_updated_at();
+
+alter table public.chat_settings enable row level security;

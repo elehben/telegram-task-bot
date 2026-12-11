@@ -5,7 +5,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const model = getOptionalEnv('GEMINI_MODEL', 'gemini-3.8-flash') ?? 'gemini-3.8-flash';
+  const model =
+    getOptionalEnv('GEMINI_MODEL', 'gemini-3.5-flash-lite') ?? 'gemini-3.5-flash-lite';
   const qstashConfigured = Boolean(getOptionalEnv('QSTASH_TOKEN'));
 
   return NextResponse.json({
