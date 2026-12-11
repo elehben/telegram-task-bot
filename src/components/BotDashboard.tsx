@@ -391,6 +391,10 @@ export function BotDashboard() {
                   <span>Lihat daftar tugas aktif</span>
                 </div>
                 <div className="cmd-row">
+                  <code>/menu</code>
+                  <span>Tampilkan tombol shortcut</span>
+                </div>
+                <div className="cmd-row">
                   <code>/model</code>
                   <span>Pilih model AI Gemini</span>
                 </div>

@@ -92,6 +92,12 @@ describe('POST /api/telegram', () => {
     expect(mocks.sendTelegramMessage).toHaveBeenCalledWith(
       555,
       expect.stringContaining('/list'),
+      expect.objectContaining({
+        replyMarkup: expect.objectContaining({
+          keyboard: expect.any(Array),
+          resize_keyboard: true,
+        }),
+      }),
     );
   });
 
@@ -200,5 +206,42 @@ describe('POST /api/telegram', () => {
       expect.stringContaining('gemini-3.5-flash-lite'),
       expect.any(Object),
     );
+  });
+
+  it('handles /menu and shortcut button taps without calling Gemini', async () => {
+    mocks.listTasks.mockResolvedValue([]);
+
+    const menuReq = new Request('http://localhost/api/telegram', {
+      method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': 'my-secret' },
+      body: JSON.stringify({
+        message: { chat: { id: 555 }, text: '/menu' },
+      }),
+    });
+    const menuRes = await POST(menuReq);
+    expect(menuRes.status).toBe(200);
+    expect(mocks.sendTelegramMessage).toHaveBeenCalledWith(
+      555,
+      expect.stringContaining('Menu shortcut'),
+      expect.objectContaining({
+        replyMarkup: expect.objectContaining({
+          keyboard: expect.any(Array),
+        }),
+      }),
+    );
+
+    const todayReq = new Request('http://localhost/api/telegram', {
+      method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': 'my-secret' },
+      body: JSON.stringify({
+        message: { chat: { id: 555 }, text: '📅 Hari Ini' },
+      }),
+    });
+    const todayRes = await POST(todayReq);
+    expect(todayRes.status).toBe(200);
+    expect(mocks.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ chatId: 555, filter: 'today' }),
+    );
+    expect(mocks.processTaskMessage).not.toHaveBeenCalled();
   });
 });

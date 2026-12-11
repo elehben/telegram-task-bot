@@ -13,6 +13,19 @@ export interface InlineKeyboardMarkup {
   inline_keyboard: InlineKeyboardButton[][];
 }
 
+export interface ReplyKeyboardButton {
+  text: string;
+}
+
+export interface ReplyKeyboardMarkup {
+  keyboard: ReplyKeyboardButton[][];
+  resize_keyboard?: boolean;
+  is_persistent?: boolean;
+  one_time_keyboard?: boolean;
+}
+
+export type TelegramReplyMarkup = InlineKeyboardMarkup | ReplyKeyboardMarkup;
+
 export function chunkTelegramText(
   text: string,
   maxLength: number = TELEGRAM_MAX_MESSAGE_LENGTH,
@@ -71,7 +84,7 @@ async function postTelegramApi(
 export async function sendTelegramMessage(
   chatId: number,
   text: string,
-  options?: { parseMode?: TelegramParseMode; replyMarkup?: InlineKeyboardMarkup },
+  options?: { parseMode?: TelegramParseMode; replyMarkup?: TelegramReplyMarkup },
 ): Promise<void> {
   const token = getRequiredEnv('TELEGRAM_BOT_TOKEN');
   const chunks = chunkTelegramText(text);

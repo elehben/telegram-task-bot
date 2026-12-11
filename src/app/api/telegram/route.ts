@@ -19,6 +19,7 @@ import {
   sendChatAction,
   sendTelegramMessage,
   type InlineKeyboardMarkup,
+  type ReplyKeyboardMarkup,
 } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
@@ -58,6 +59,7 @@ const START_MESSAGE = [
   '',
   'Perintah cepat:',
   '/list — Lihat daftar tugas aktif',
+  '/menu — Tampilkan tombol shortcut di chat',
   '/model — Pilih model AI Gemini',
   '/help — Panduan penggunaan',
 ].join('\n');
@@ -66,13 +68,34 @@ const HELP_MESSAGE = [
   'Panduan Telegram Task Bot:',
   '',
   '1. Tambah tugas: "Ingatkan meeting tim jam 14:00" atau "Beli susu nanti malam jam 8"',
-  '2. Lihat tugas: /list atau "Tugas hari ini apa?"',
+  '2. Lihat tugas: /list, /today, /done, atau "Tugas hari ini apa?"',
   '3. Selesaikan tugas: "Selesai meeting tim" atau "Tandai beli susu done"',
   '4. Hapus tugas: "Hapus tugas beli susu"',
-  '5. Ganti model AI: /model',
+  '5. Tombol shortcut & model AI: /menu dan /model',
   '',
   'Bot otomatis memahami waktu relatif sesuai zona waktu yang dikonfigurasi.',
 ].join('\n');
+
+const SHORTCUT_LABELS = {
+  ACTIVE: '📋 Tugas Aktif',
+  TODAY: '📅 Hari Ini',
+  DONE: '✅ Selesai',
+  MODEL: '🤖 Pilih Model',
+  HELP: '❓ Panduan',
+} as const;
+
+const SHORTCUT_KEYBOARD: ReplyKeyboardMarkup = {
+  keyboard: [
+    [{ text: SHORTCUT_LABELS.ACTIVE }, { text: SHORTCUT_LABELS.TODAY }],
+    [
+      { text: SHORTCUT_LABELS.DONE },
+      { text: SHORTCUT_LABELS.MODEL },
+      { text: SHORTCUT_LABELS.HELP },
+    ],
+  ],
+  resize_keyboard: true,
+  is_persistent: true,
+};
 
 const MODEL_CALLBACK_PREFIX = 'set_model:';
 
@@ -210,29 +233,58 @@ export async function POST(request: Request) {
     const command = extractCommand(text);
 
     if (command === '/start') {
-      await sendTelegramMessage(chatId, START_MESSAGE);
+      await sendTelegramMessage(chatId, START_MESSAGE, { replyMarkup: SHORTCUT_KEYBOARD });
       return NextResponse.json({ ok: true });
     }
 
-    if (command === '/help') {
+    if (command === '/menu') {
+      await sendTelegramMessage(chatId, '⌨️ Menu shortcut aktif. Pilih tombol di bawah:', {
+        replyMarkup: SHORTCUT_KEYBOARD,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (command === '/help' || text === SHORTCUT_LABELS.HELP) {
       await sendTelegramMessage(chatId, HELP_MESSAGE);
       return NextResponse.json({ ok: true });
     }
 
-    if (command === '/model') {
+    if (command === '/model' || text === SHORTCUT_LABELS.MODEL) {
       const preferredModel = await getChatPreferredModel(chatId);
       const menu = buildModelMenu(preferredModel);
       await sendTelegramMessage(chatId, menu.text, { replyMarkup: menu.replyMarkup });
       return NextResponse.json({ ok: true });
     }
 
-    if (command === '/list') {
+    if (command === '/list' || text === SHORTCUT_LABELS.ACTIVE) {
       const timezone = getDefaultTimezone();
       const tasks = await listTasks({ chatId, filter: 'pending', timezone });
       const body =
         tasks.length === 0
           ? 'Belum ada tugas aktif saat ini.'
           : `Daftar Tugas Aktif:\n\n${formatTaskList(tasks, timezone)}`;
+      await sendTelegramMessage(chatId, body);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (command === '/today' || text === SHORTCUT_LABELS.TODAY) {
+      const timezone = getDefaultTimezone();
+      const tasks = await listTasks({ chatId, filter: 'today', timezone });
+      const body =
+        tasks.length === 0
+          ? 'Tidak ada tugas yang jatuh tempo hari ini.'
+          : `Tugas Hari Ini:\n\n${formatTaskList(tasks, timezone)}`;
+      await sendTelegramMessage(chatId, body);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (command === '/done' || text === SHORTCUT_LABELS.DONE) {
+      const timezone = getDefaultTimezone();
+      const tasks = await listTasks({ chatId, filter: 'done', timezone });
+      const body =
+        tasks.length === 0
+          ? 'Belum ada tugas yang selesai.'
+          : `Tugas Selesai:\n\n${formatTaskList(tasks, timezone)}`;
       await sendTelegramMessage(chatId, body);
       return NextResponse.json({ ok: true });
     }
